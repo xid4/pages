@@ -4,5 +4,11 @@
 
 node_modules/
 
-/old/
+## artefato de build publicado pelo CI (gerado por `npm run build`)
+#/dist/
+
+old/
+scripts/__pycache__/
+
 uv.lock
+

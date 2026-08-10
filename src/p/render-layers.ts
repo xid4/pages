@@ -183,4 +183,11 @@ export function addWatermark(wrapper: HTMLElement, config: Config): void {
   label.textContent = config.watermark;
   overlay.appendChild(label);
   wrapper.appendChild(overlay);
+  // Dimensiona a marca para ~80% da largura da página. Como addWatermark roda a cada
+  // render (e o viewer re-renderiza a cada zoom), a escala acompanha o zoom.
+  const pageWidth = overlay.clientWidth || wrapper.clientWidth;
+  const naturalWidth = label.offsetWidth; // largura do texto sem o transform
+  if (pageWidth > 0 && naturalWidth > 0) {
+    label.style.setProperty("--wm-scale", String((pageWidth * 0.8) / naturalWidth));
+  }
 }

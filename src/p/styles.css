@@ -95,8 +95,10 @@ canvas { display: block; max-width: none; }
   pointer-events: none; z-index: 3; overflow: hidden;
 }
 .watermark span {
-  font-size: 44px; font-weight: 800; color: rgba(0, 0, 0, .12);
-  transform: rotate(-30deg); white-space: nowrap; letter-spacing: 2px;
+  font-size: 48px; font-weight: 800; color: rgba(0, 0, 0, .45);
+  white-space: nowrap; letter-spacing: 2px;
+  transform-origin: center center;
+  transform: rotate(330deg) scale(var(--wm-scale, 1));
 }
 
 #searchBar {

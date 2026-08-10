@@ -3,10 +3,11 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
+    "build:gen": "node scripts/build-gen.js",
     "build:p": "node scripts/build-p.js",
     "build:legacy": "node scripts/legacy-obfuscate-html.js",
     "typecheck": "tsc --noEmit",
-    "build": "node scripts/build-p.js && node scripts/legacy-obfuscate-html.js"
+    "build": "node scripts/build-gen.js && node scripts/build-p.js && node scripts/legacy-obfuscate-html.js"
   },
   "devDependencies": {
     "cheerio": "^1.0.0",

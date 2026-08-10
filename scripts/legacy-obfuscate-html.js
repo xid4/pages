@@ -10,9 +10,9 @@ const { minify: minifyHtml } = require("html-minifier-terser");
 
 const BASE = path.resolve(__dirname, "../");
 const ROOT = path.join(BASE, "legacy");
-const OUT_DIR = path.join(BASE, "docs/legacy");
+const OUT_DIR = path.join(BASE, "dist/legacy");
 const IGNORE_DIRS = new Set([
-    "node_modules", ".git", "docs", "build", ".idea", ".ai-jail", "scripts", "src"
+    "node_modules", ".git", "dist", "docs", "build", ".idea", ".ai-jail", "scripts", "src"
 ]);
 
 const OBFUSCATOR_OPTIONS = {

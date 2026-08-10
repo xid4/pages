@@ -1,0 +1,381 @@
+// Gerador de Link — Visualizador de PDF
+// Monta o link para o visualizador (/p/) a partir de um formulário e mostra a
+// pré-visualização num iframe. Todos os parâmetros do viewer estão mapeados aqui.
+
+type ConfigValue = string | number | boolean | null;
+type Encoding = "b64" | "json";
+
+interface Field {
+  key: string;
+  label: string;
+  tip?: string;
+  gen?: boolean; // opção do gerador (não vai no payload do link)
+  full?: boolean; // ocupa a linha inteira do grid
+  type?: "url" | "text" | "password" | "number" | "select"; // ausente = toggle em grupo `toggles`
+  placeholder?: string;
+  min?: number;
+  step?: number;
+  options?: [string, string][];
+}
+
+interface Group {
+  title: string;
+  grid?: boolean;
+  toggles?: boolean;
+  fields: Field[];
+}
+
+// URL base pública do visualizador (editável no formulário, campo "Avançado")
+const VIEWER_BASE = "https://xid4.github.io/pages/p/";
+
+// Padrões do visualizador (precisam bater exatamente com o app em /p/)
+const DEFAULTS: Record<string, ConfigValue> = {
+  u: "", password: "", title: "", watermark: "",
+  theme: "dark", fit: "width", page: 1, rotate: 0,
+  zoom: null, minzoom: 0.5, maxzoom: 3, zoomstep: 0.25,
+  toolbar: true, nav: true, zoomctrl: true, search: true, fullscreen: true,
+  download: false, print: false, select: false, contextmenu: false, hotkeys: false, links: true,
+  autofetch: true, stream: true, credentials: false,
+};
+
+// Valor inicial do campo de URL do PDF (só o valor inicial; o padrão do viewer segue vazio)
+const INITIAL_URL = "https://pdfobject.com/pdf/sample.pdf";
+
+// Esquema de todos os parâmetros. `tip` = texto do balão de ajuda [?]
+const GROUPS: Group[] = [
+  { title: "PDF", grid: true, fields: [
+    { key: "u", type: "url", label: "URL do PDF", full: true,
+      tip: "URL HTTP/HTTPS direta do arquivo .pdf que será exibido." },
+    { key: "title", type: "text", label: "Título da aba",
+      tip: "Texto exibido no título/aba do navegador ao abrir o visualizador." },
+    { key: "watermark", type: "text", label: "Marca d'água",
+      tip: "Texto sobreposto na diagonal em todas as páginas (marca d'água)." },
+    { key: "password", type: "password", label: "Senha do PDF",
+      tip: "Senha para abrir PDFs protegidos. Deixe vazio se não houver." },
+  ]},
+  { title: "Exibição", grid: true, fields: [
+    { key: "theme", type: "select", label: "Tema", options: [["dark", "Escuro"], ["light", "Claro"]],
+      tip: "Tema de cores da interface do visualizador." },
+    { key: "fit", type: "select", label: "Ajuste inicial", options: [["width", "Ajustar à largura"], ["none", "Zoom fixo"]],
+      tip: "Como a página é dimensionada ao abrir: ajustar à largura ou usar o zoom fixo definido." },
+    { key: "page", type: "number", label: "Página inicial", min: 1, step: 1,
+      tip: "Número da página exibida ao abrir o documento." },
+    { key: "rotate", type: "select", label: "Rotação", options: [["0", "0°"], ["90", "90°"], ["180", "180°"], ["270", "270°"]],
+      tip: "Rotação aplicada a todas as páginas, em graus." },
+    { key: "zoom", type: "number", label: "Zoom inicial", placeholder: "auto", step: 0.25, min: 0,
+      tip: "Nível de zoom inicial (1 = 100%). Vazio = automático (usa o Ajuste inicial)." },
+    { key: "zoomstep", type: "number", label: "Passo do zoom", step: 0.05, min: 0.05,
+      tip: "Quanto o zoom muda a cada clique nos botões + e −." },
+    { key: "minzoom", type: "number", label: "Zoom mínimo", step: 0.25, min: 0.1,
+      tip: "Menor nível de zoom permitido." },
+    { key: "maxzoom", type: "number", label: "Zoom máximo", step: 0.25, min: 0.1,
+      tip: "Maior nível de zoom permitido." },
+  ]},
+  { title: "Interface", toggles: true, fields: [
+    { key: "toolbar", label: "Barra de ferramentas", tip: "Mostra ou oculta toda a barra superior do visualizador." },
+    { key: "nav", label: "Navegação", tip: "Exibe os botões de página anterior/próxima." },
+    { key: "zoomctrl", label: "Controles de zoom", tip: "Exibe os botões +, − e ajustar à largura." },
+    { key: "search", label: "Busca no texto", tip: "Ativa a busca de texto (botão e atalho Ctrl/Cmd+F)." },
+    { key: "fullscreen", label: "Tela cheia", tip: "Exibe o botão de tela cheia." },
+  ]},
+  { title: "Permissões", toggles: true, fields: [
+    { key: "download", label: "Download", tip: "Exibe o botão de baixar o PDF. Desligado, oculta o download." },
+    { key: "print", label: "Impressão", tip: "Permite imprimir. Desligado, bloqueia a impressão (Ctrl+P e diálogo)." },
+    { key: "select", label: "Seleção de texto", tip: "Permite selecionar e copiar o texto do documento." },
+    { key: "contextmenu", label: "Menu de contexto", tip: "Permite o menu do botão direito do mouse." },
+    { key: "hotkeys", label: "Atalhos do navegador", tip: "Permite atalhos como Ctrl+S e Ctrl+P. Desligado, eles são bloqueados." },
+    { key: "links", label: "Links clicáveis", tip: "Ativa links clicáveis do PDF e URLs detectadas no texto." },
+  ]},
+  { title: "Carregamento", toggles: true, fields: [
+    { key: "autofetch", label: "Auto-fetch", tip: "Baixa o arquivo inteiro de uma vez. Desligado, baixa sob demanda (melhor para PDFs grandes)." },
+    { key: "stream", label: "Streaming", tip: "Renderiza conforme o arquivo é baixado." },
+    { key: "credentials", label: "Enviar credenciais", tip: "Envia cookies/credenciais na requisição do PDF (CORS withCredentials)." },
+  ]},
+  { title: "Avançado", grid: true, fields: [
+    { key: "__base", type: "text", label: "URL base do visualizador", gen: true,
+      tip: "Endereço onde o visualizador (/p/) está publicado. Usado para montar o link." },
+    { key: "__enc", type: "select", label: "Formato do parâmetro", gen: true,
+      options: [["b64", "Base64 (link curto)"], ["json", "JSON legível"]],
+      tip: "Como os parâmetros são codificados no link: Base64 (mais curto) ou JSON legível." },
+  ]},
+];
+
+// --------------------------------------------------------------------------
+// helpers de DOM
+// --------------------------------------------------------------------------
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  cls?: string,
+  attrs?: Record<string, string>,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (attrs) for (const k in attrs) node.setAttribute(k, attrs[k]);
+  return node;
+}
+
+function byId<T extends HTMLElement>(id: string): T {
+  const node = document.getElementById(id);
+  if (!node) throw new Error(`Elemento #${id} não encontrado.`);
+  return node as T;
+}
+
+function isToggle(group: Group, field: Field): boolean {
+  return field.type === undefined && !!group.toggles;
+}
+
+// cria o ícone [?] com balão de ajuda
+function help(tip: string | undefined): HTMLElement | null {
+  if (!tip) return null;
+  const h = el("span", "help", { "data-tip": tip, role: "img", "aria-label": "Ajuda: " + tip, tabindex: "0" });
+  h.textContent = "?";
+  return h;
+}
+
+// --------------------------------------------------------------------------
+// render do formulário
+// --------------------------------------------------------------------------
+
+const controls = byId<HTMLElement>("controls");
+
+for (const group of GROUPS) {
+  const sec = el("div", "group");
+  const heading = el("h2");
+  heading.textContent = group.title;
+  sec.appendChild(heading);
+
+  let host: HTMLElement = sec;
+  if (group.grid) { host = el("div", "grid2"); sec.appendChild(host); }
+  if (group.toggles) { host = el("div", "toggles"); sec.appendChild(host); }
+
+  for (const field of group.fields) {
+    if (isToggle(group, field)) {
+      // toggle compacto: switch + rótulo + [?]
+      const row = el("div", "toggle");
+      const sw = el("label", "switch");
+      const input = el("input");
+      input.type = "checkbox";
+      input.id = "f_" + field.key;
+      sw.appendChild(input);
+      sw.appendChild(el("span", "slider"));
+      const name = el("label", "tname", { for: "f_" + field.key });
+      name.textContent = field.label;
+      row.appendChild(sw);
+      row.appendChild(name);
+      const hint = help(field.tip);
+      if (hint) row.appendChild(hint);
+      host.appendChild(row);
+      continue;
+    }
+
+    const wrap = el("div", "field");
+    if (field.full) wrap.style.gridColumn = "1/-1";
+    const label = el("label", "flabel", { for: "f_" + field.key });
+    const text = el("span");
+    text.textContent = field.label;
+    label.appendChild(text);
+    const hint = help(field.tip);
+    if (hint) label.appendChild(hint);
+    wrap.appendChild(label);
+
+    if (field.type === "select") {
+      const select = el("select");
+      for (const [value, text2] of field.options ?? []) {
+        const option = el("option");
+        option.value = value;
+        option.textContent = text2;
+        select.appendChild(option);
+      }
+      select.id = "f_" + field.key;
+      wrap.appendChild(select);
+    } else {
+      const input = el("input");
+      input.type = field.type === "number" ? "number"
+        : field.type === "password" ? "password"
+        : field.type === "url" ? "url" : "text";
+      if (field.placeholder) input.placeholder = field.placeholder;
+      if (field.step != null) input.step = String(field.step);
+      if (field.min != null) input.min = String(field.min);
+      input.id = "f_" + field.key;
+      wrap.appendChild(input);
+    }
+
+    host.appendChild(wrap);
+  }
+
+  controls.appendChild(sec);
+}
+
+// valores iniciais = padrões
+function setInitial(): void {
+  for (const group of GROUPS) {
+    for (const field of group.fields) {
+      const node = document.getElementById("f_" + field.key) as HTMLInputElement | HTMLSelectElement | null;
+      if (!node) continue;
+      if (field.key === "__base") { node.value = VIEWER_BASE; continue; }
+      if (field.key === "__enc") { node.value = "b64"; continue; }
+      if (field.key === "u") { node.value = INITIAL_URL; continue; }
+      const def = DEFAULTS[field.key];
+      if (isToggle(group, field)) {
+        (node as HTMLInputElement).checked = !!def;
+      } else if (field.type === "number") {
+        node.value = field.key === "zoom" ? "" : def == null ? "" : String(def);
+      } else if (field.type === "select") {
+        node.value = String(def);
+      } else {
+        node.value = def == null ? "" : String(def);
+      }
+    }
+  }
+}
+setInitial();
+
+// --------------------------------------------------------------------------
+// coleta e montagem do link
+// --------------------------------------------------------------------------
+
+function collect(): Record<string, ConfigValue> {
+  const cfg: Record<string, ConfigValue> = { ...DEFAULTS };
+  for (const group of GROUPS) {
+    for (const field of group.fields) {
+      if (field.gen) continue;
+      const node = document.getElementById("f_" + field.key) as HTMLInputElement | HTMLSelectElement | null;
+      if (!node) continue;
+      if (isToggle(group, field)) {
+        cfg[field.key] = (node as HTMLInputElement).checked;
+      } else if (field.type === "number") {
+        const raw = node.value.trim();
+        if (raw === "") {
+          cfg[field.key] = field.key === "zoom" ? null : DEFAULTS[field.key];
+        } else {
+          const n = parseFloat(raw);
+          cfg[field.key] = isFinite(n) ? n : DEFAULTS[field.key];
+        }
+        if (field.key === "page") cfg[field.key] = Math.max(1, Math.floor(Number(cfg[field.key]) || 1));
+      } else if (field.type === "select") {
+        cfg[field.key] = field.key === "rotate" ? parseInt(node.value, 10) : node.value;
+      } else {
+        cfg[field.key] = node.value; // text/url/password
+      }
+    }
+  }
+  return cfg;
+}
+
+function eq(a: ConfigValue, b: ConfigValue): boolean {
+  if (a === b) return true;
+  if (a == null && b == null) return true;
+  return false;
+}
+
+function b64url(str: string): string {
+  const b = btoa(unescape(encodeURIComponent(str)));
+  return b.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function buildLink(): string {
+  const cfg = collect();
+  const base = byId<HTMLInputElement>("f___base").value.trim() || VIEWER_BASE;
+  const enc = byId<HTMLSelectElement>("f___enc").value as Encoding;
+  const u = String(cfg.u ?? "").trim();
+  if (!u) return "";
+
+  // apenas o que difere do padrão (u tratado à parte)
+  const diff: Record<string, ConfigValue> = {};
+  for (const k in DEFAULTS) {
+    if (k === "u") continue;
+    if (!eq(cfg[k], DEFAULTS[k])) diff[k] = cfg[k];
+  }
+
+  if (Object.keys(diff).length === 0) {
+    return base + "?u=" + encodeURIComponent(u);
+  }
+  const payload: Record<string, ConfigValue> = { u };
+  for (const k in diff) payload[k] = diff[k];
+  const json = JSON.stringify(payload);
+  return base + "?p=" + (enc === "json" ? encodeURIComponent(json) : b64url(json));
+}
+
+// --------------------------------------------------------------------------
+// atualização da pré-visualização
+// --------------------------------------------------------------------------
+
+const linkInput = byId<HTMLInputElement>("link");
+const frame = byId<HTMLIFrameElement>("frame");
+const placeholder = byId<HTMLElement>("placeholder");
+const openBtn = byId<HTMLButtonElement>("open");
+let frameTimer = 0;
+let lastFrameSrc = "";
+
+function refresh(): void {
+  const link = buildLink();
+  linkInput.value = link;
+  openBtn.disabled = !link;
+
+  // iframe com debounce para não recarregar a cada tecla
+  clearTimeout(frameTimer);
+  frameTimer = window.setTimeout(() => {
+    if (!link) {
+      placeholder.hidden = false;
+      frame.removeAttribute("src");
+      lastFrameSrc = "";
+      return;
+    }
+    if (link !== lastFrameSrc) {
+      frame.src = link;
+      lastFrameSrc = link;
+      keepScroll();
+    }
+    placeholder.hidden = true;
+  }, 400);
+}
+
+// O visualizador chama scrollIntoView ao carregar; como o iframe é mesma-origem
+// isso rola a página-pai. Preservamos e restauramos a posição por um curto período.
+let keepTimer = 0;
+function keepScroll(): void {
+  const x = window.scrollX;
+  const y = window.scrollY;
+  clearInterval(keepTimer);
+  const restore = (): void => window.scrollTo(x, y);
+  let n = 0;
+  keepTimer = window.setInterval(() => {
+    restore();
+    if (++n > 16) clearInterval(keepTimer);
+  }, 50);
+  frame.addEventListener("load", restore, { once: true });
+}
+
+controls.addEventListener("input", refresh);
+controls.addEventListener("change", refresh);
+
+// copiar
+const copyBtn = byId<HTMLButtonElement>("copy");
+const copied = byId<HTMLElement>("copied");
+copyBtn.addEventListener("click", () => {
+  const value = linkInput.value;
+  if (!value) return;
+  const ok = (): void => {
+    copied.classList.add("show");
+    setTimeout(() => copied.classList.remove("show"), 1600);
+  };
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(value).then(ok, () => {
+      linkInput.select();
+      document.execCommand("copy");
+      ok();
+    });
+  } else {
+    linkInput.select();
+    document.execCommand("copy");
+    ok();
+  }
+});
+
+openBtn.addEventListener("click", () => {
+  const value = linkInput.value;
+  if (value) window.open(value, "_blank", "noopener");
+});
+
+refresh();

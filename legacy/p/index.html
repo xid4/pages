@@ -103,8 +103,10 @@
       pointer-events: none; z-index: 3; overflow: hidden;
     }
     .watermark span {
-      font-size: 44px; font-weight: 800; color: rgba(0, 0, 0, .12);
-      transform: rotate(-30deg); white-space: nowrap; letter-spacing: 2px;
+      font-size: 48px; font-weight: 800; color: rgba(0, 0, 0, .45);
+      white-space: nowrap; letter-spacing: 2px;
+      transform-origin: center center;
+      transform: rotate(330deg) scale(var(--wm-scale, 1));
     }
 
     #searchBar {
@@ -651,6 +653,12 @@
       label.textContent = config.watermark;
       overlay.appendChild(label);
       wrapper.appendChild(overlay);
+      // Dimensiona a marca para ~80% da largura da página; recalculado a cada render (acompanha o zoom).
+      const pageWidth = overlay.clientWidth || wrapper.clientWidth;
+      const naturalWidth = label.offsetWidth;
+      if (pageWidth > 0 && naturalWidth > 0) {
+        label.style.setProperty("--wm-scale", String((pageWidth * 0.8) / naturalWidth));
+      }
     }
 
     async function renderAllPages() {

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gerador de Link — Visualizador de PDF</title>
+  <style>/* __STYLES__ */</style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <h1>Gerador de Link — Visualizador de PDF</h1>
+      <p>Cole a URL do PDF, ajuste as opções e copie o link. A pré-visualização atualiza sozinha.</p>
+    </header>
+
+    <div class="layout">
+      <section class="panel controls" id="controls"><!-- campos injetados via JS --></section>
+
+      <aside class="panel preview">
+        <p class="plabel">Link para compartilhar</p>
+        <div class="link-row">
+          <input id="link" type="text" readonly aria-label="Link gerado" placeholder="Informe a URL do PDF para gerar o link…" />
+          <button id="copy" class="btn primary" type="button">Copiar</button>
+        </div>
+        <div class="link-actions">
+          <button id="open" class="btn" type="button">Abrir em nova aba</button>
+          <span id="copied" class="copied">Copiado!</span>
+        </div>
+
+        <div class="frame-box">
+          <iframe id="frame" title="Pré-visualização do PDF" allow="fullscreen" allowfullscreen></iframe>
+          <div id="placeholder" class="placeholder">A pré-visualização aparece aqui assim que você informar a URL do PDF.</div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module">/* __BUNDLE__ */</script>
+</body>
+</html>

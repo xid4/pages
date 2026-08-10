@@ -8,7 +8,7 @@ const CleanCSS = require("clean-css");
 
 const ROOT = path.resolve(__dirname, "..");
 const SRC = path.join(ROOT, "src", "p");
-const OUT = path.join(ROOT, "docs", "p", "index.html");
+const OUT = path.join(ROOT, "dist", "p", "index.html");
 
 // pdf.js é carregado da CDN em runtime; mantido externo (não é bundlado).
 const PDFJS_CDN = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.1.200/build/pdf.mjs";

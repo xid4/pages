@@ -13,6 +13,70 @@ Existem duas implementações do visualizador, mantidas lado a lado para compara
 
 Ambas passam pelo mesmo pipeline de ofuscação e são publicadas em `docs/`.
 
+## Usando o visualizador de PDF (montando a URL)
+
+O visualizador é uma página estática que recebe **toda a configuração pela query
+string**. A URL pública é:
+
+```
+https://xid4.github.io/pages/p/
+```
+
+### 1. Forma mais simples — só a URL do PDF
+
+Basta passar a URL do PDF no parâmetro `u`:
+
+```
+https://xid4.github.io/pages/p/?u=https://exemplo.com/doc.pdf
+```
+
+Isso abre o PDF no **modo restrito** (sem download, impressão, menu de contexto
+nem atalhos — os padrões de segurança). Busca, links e tela cheia vêm ligados.
+
+### 2. Ajustando opções — parâmetro `p` (JSON)
+
+Para configurar o visualizador (permitir download, tema, página inicial, marca
+d'água…), use o parâmetro **`p`**, que é um objeto **JSON** com a URL do PDF na
+chave `u` mais as opções desejadas:
+
+```
+https://xid4.github.io/pages/p/?p={"u":"https://exemplo.com/doc.pdf","download":true,"theme":"light","page":3}
+```
+
+> Ao usar `p`, lembre de fazer *URL-encode* do JSON (os navegadores fazem isso
+> automaticamente ao colar; em código use `encodeURIComponent` / `urlencode`).
+
+Principais opções (todas opcionais; ver a **lista completa** em
+[`pdfjs/parameters.md`](pdfjs/parameters.md)):
+
+| Opção        | Padrão   | Descrição                                      |
+|--------------|----------|------------------------------------------------|
+| `u`          | —        | URL do PDF (**obrigatória**)                   |
+| `download`   | `false`  | Libera o botão de download                     |
+| `print`      | `false`  | Libera a impressão                             |
+| `search`     | `true`   | Caixa de busca no texto                        |
+| `select`     | `false`  | Permite selecionar/copiar texto                |
+| `links`      | `true`   | Torna hyperlinks do PDF clicáveis              |
+| `fullscreen` | `true`   | Botão de tela cheia                            |
+| `theme`      | `dark`   | `dark` ou `light`                              |
+| `page`       | `1`      | Página inicial                                 |
+| `zoom`       | `auto`   | Escala inicial (número ou palavra-chave)       |
+| `watermark`  | —        | Texto de marca d'água sobreposto               |
+
+### 3. URL ofuscada (opcional)
+
+O valor de `p` também pode ser passado **ofuscado** (JSON invertido e/ou em
+Base64), de modo que a configuração não fique legível na barra de endereços. O
+visualizador detecta o formato automaticamente. O padrão recomendado é
+`Base64_invertido_JSON`:
+
+```
+https://xid4.github.io/pages/p/?p=fWV1cnQ6ImRhb2xud29kIiwi...JzcHR0aCI6InUiew
+```
+
+Para **gerar** esse parâmetro (inclusive por código Python), veja
+[`ofuscation_params.md`](ofuscation_params.md).
+
 ## Fonte moderna (`src/p/`)
 
 É um port TypeScript **fiel** de `legacy/p/index.html` (mesmas features: config via parâmetro `p`, tema, camada de texto, busca, links, download, fullscreen, watermark, rotação, senha, permissões):
@@ -50,11 +114,48 @@ npm run build
 
 Isso executa, em ordem, `scripts/build-p.js` (compila `src/p/` → `p/index.html`) e depois `scripts/legacy-obfuscate-html.js`, que:
 
-1. Percorre o repositório procurando todos os arquivos `.html` (ignorando `node_modules`, `.git`, `docs`, `build`, `src`, `scripts`, `.idea`, `.ai-jail`);
+1. Percorre o repositório procurando todos os arquivos `.html` (ignorando `node_modules`, `.git`, `docs`, `build`, `src`, `scripts`, `.idea`);
 2. Ofusca o JavaScript de cada `<script>` inline com [`javascript-obfuscator`](https://github.com/javascript-obfuscator/javascript-obfuscator) (control-flow flattening, dead code injection, string array com criptografia RC4, nomes de identificadores em hexadecimal, self-defending). Scripts externos (`<script src="...">`) são mantidos como estão;
 3. Minifica o CSS de cada `<style>` inline com `clean-css`;
 4. Minifica o HTML resultante (remove comentários e espaços em branco) com `html-minifier-terser`;
 5. Grava o resultado em `docs/`, preservando a mesma estrutura de pastas do arquivo original (ex.: `p/index.html` → `docs/p/index.html`).
+
+Também é possível rodar cada etapa isoladamente:
+
+```bash
+npm run build:p        # compila src/p/ -> p/index.html (esbuild)
+npm run build:legacy   # ofusca todos os .html -> docs/
+npm run typecheck      # checagem de tipos do TypeScript (tsc --noEmit)
+```
+
+## Rodando o projeto localmente
+
+O projeto é 100% estático — não há servidor de aplicação. Para testar no
+navegador, sirva a pasta gerada por um servidor HTTP simples (abrir o `.html`
+direto por `file://` costuma quebrar o carregamento do pdf.js e as URLs).
+
+```bash
+npm install       # 1ª vez
+npm run build     # gera p/index.html e docs/
+
+# sirva a partir da raiz do repositório (usa a versão de trabalho, não ofuscada):
+python3 -m http.server 8000
+#   -> visualizador moderno:  http://localhost:8000/p/
+#   -> visualizador legado:   http://localhost:8000/legacy/p/
+
+# para testar exatamente o que vai ao ar (versão ofuscada em docs/):
+python3 -m http.server 8000 --directory docs
+#   -> http://localhost:8000/p/
+```
+
+Depois é só montar a URL de teste, por exemplo:
+
+```
+http://localhost:8000/p/?u=https://exemplo.com/doc.pdf
+```
+
+> Qualquer servidor estático serve (`npx serve`, `php -S`, extensão *Live
+> Server* do VS Code etc.). O importante é acessar via `http://`, não `file://`.
 
 ## Fluxo de trabalho
 
