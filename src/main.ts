@@ -3,7 +3,10 @@
 // pré-visualização num iframe. Todos os parâmetros do viewer estão mapeados aqui.
 
 type ConfigValue = string | number | boolean | null;
-type Encoding = "b64" | "json";
+
+// Formatos aceitos pelo visualizador (ver resolveConfig em src/p/config.ts).
+// A chave descreve a transformação de codificação; o rótulo, o formato de decodificação.
+type Encoding = "direct" | "rev" | "b64" | "revb64" | "b64rev";
 
 interface Field {
   key: string;
@@ -95,8 +98,14 @@ const GROUPS: Group[] = [
     { key: "__base", type: "text", label: "URL base do visualizador", gen: true,
       tip: "Endereço onde o visualizador (/p/) está publicado. Usado para montar o link." },
     { key: "__enc", type: "select", label: "Formato do parâmetro", gen: true,
-      options: [["b64", "Base64 (link curto)"], ["json", "JSON legível"]],
-      tip: "Como os parâmetros são codificados no link: Base64 (mais curto) ou JSON legível." },
+      options: [
+        ["direct", "JSON direto"],
+        ["rev", "JSON invertido"],
+        ["b64", "Base64 + JSON"],
+        ["revb64", "invertido + Base64 + JSON"],
+        ["b64rev", "Base64 + invertido + JSON"],
+      ],
+      tip: "Como o parâmetro é codificado no link. O visualizador detecta o formato automaticamente; os invertidos/Base64 deixam a configuração menos legível na URL." },
   ]},
 ];
 
@@ -214,7 +223,7 @@ function setInitial(): void {
       const node = document.getElementById("f_" + field.key) as HTMLInputElement | HTMLSelectElement | null;
       if (!node) continue;
       if (field.key === "__base") { node.value = VIEWER_BASE; continue; }
-      if (field.key === "__enc") { node.value = "b64"; continue; }
+      if (field.key === "__enc") { node.value = "direct"; continue; }
       if (field.key === "u") { node.value = INITIAL_URL; continue; }
       const def = DEFAULTS[field.key];
       if (isToggle(group, field)) {
@@ -274,6 +283,21 @@ function b64url(str: string): string {
   return b.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+// inverte por ponto de código (mesma semântica do reverseString do visualizador)
+function rev(str: string): string {
+  return Array.from(str).reverse().join("");
+}
+
+// Cada codificador produz um valor que o visualizador reconhece automaticamente.
+// O rótulo mostrado ao usuário descreve os passos de DECODIFICAÇÃO (ver config.ts).
+const ENCODERS: Record<Encoding, (json: string) => string> = {
+  direct: (json) => json, //                              "JSON direto"
+  rev: (json) => rev(json), //                            "JSON invertido"
+  b64: (json) => b64url(json), //                         "Base64 + JSON"
+  revb64: (json) => rev(b64url(json)), //                 "invertido + Base64 + JSON"  (= base64(json)[::-1])
+  b64rev: (json) => b64url(rev(json)), //                 "Base64 + invertido + JSON"  (= base64(json[::-1]))
+};
+
 function buildLink(): string {
   const cfg = collect();
   const base = byId<HTMLInputElement>("f___base").value.trim() || VIEWER_BASE;
@@ -281,20 +305,16 @@ function buildLink(): string {
   const u = String(cfg.u ?? "").trim();
   if (!u) return "";
 
-  // apenas o que difere do padrão (u tratado à parte)
-  const diff: Record<string, ConfigValue> = {};
+  // Monta o payload só com o que difere do padrão (u sempre incluído). O link
+  // usa sempre o parâmetro `p` no formato escolhido — assim o "Formato do
+  // parâmetro" selecionado é refletido mesmo sem alterar nenhuma outra opção.
+  const payload: Record<string, ConfigValue> = { u };
   for (const k in DEFAULTS) {
     if (k === "u") continue;
-    if (!eq(cfg[k], DEFAULTS[k])) diff[k] = cfg[k];
+    if (!eq(cfg[k], DEFAULTS[k])) payload[k] = cfg[k];
   }
-
-  if (Object.keys(diff).length === 0) {
-    return base + "?u=" + encodeURIComponent(u);
-  }
-  const payload: Record<string, ConfigValue> = { u };
-  for (const k in diff) payload[k] = diff[k];
   const json = JSON.stringify(payload);
-  return base + "?p=" + (enc === "json" ? encodeURIComponent(json) : b64url(json));
+  return base + "?p=" + encodeURIComponent(ENCODERS[enc](json));
 }
 
 // --------------------------------------------------------------------------

@@ -1,22 +1,36 @@
-# paginas
+# pages
 
-Site estático (GitHub Pages) publicado a partir da pasta `docs/`
+Site estático (GitHub Pages). Tudo é **compilado a partir das fontes** (`src/` e
+`legacy/`) para a pasta **`dist/`**, que é o que vai ao ar. O deploy é feito por
+GitHub Actions: a cada push na `main`, o CI roda `npm run build` e publica `dist/`.
 
-Os arquivos `.html` na raiz do repositório (e subpastas como `p/` e `v/`) são o **código-fonte legível**. O build gera uma cópia ofuscada/minificada desses arquivos dentro de `docs/`, que é o que efetivamente fica público no GitHub Pages.
+> `dist/` é **artefato de build** — nunca edite nada lá dentro à mão; o CI
+> reconstrói do zero a cada deploy.
 
-## Versões do visualizador de PDF
+## O que é publicado
 
-Existem duas implementações do visualizador, mantidas lado a lado para comparação de desempenho:
+| URL pública | Arquivo gerado | Fonte |
+|---|---|---|
+| `…/pages/` | `dist/index.html` | `src/index.html` + `src/main.ts` + `src/styles.css` |
+| `…/pages/p/` | `dist/p/index.html` | `src/p/**` (TypeScript) |
+| `…/pages/legacy/p/` | `dist/legacy/p/index.html` | `legacy/p/index.html` (ofuscado no build) |
 
-- **`p/`** — versão **moderna**. O código-fonte real vive em `src/p/` como módulos **TypeScript** (ver "Fonte moderna" abaixo) e é compilado/inlinado para `p/index.html`. Usa renderização preguiçosa por página (`IntersectionObserver`), cancelamento de render em zoom/reload e tipos.
-- **`legacy/p/index.html`** — versão **vanilla** original (JS inline, renderiza todas as páginas de uma vez). Serve como baseline de comparação.
+- **`/` — Gerador de Link** — página que monta a URL do visualizador para você:
+  cola a URL do PDF, ajusta as opções (com balões de ajuda `[?]`) e copia o link,
+  com pré-visualização ao vivo num iframe. É a forma mais fácil de usar o viewer.
+- **`/p/` — visualizador moderno** — port **TypeScript** (renderização por página,
+  cancelamento de render em zoom/reload, tipos).
+- **`/legacy/p/` — visualizador legado** — versão vanilla original, mantida como
+  baseline de comparação de desempenho (ver [`performace.md`](performace.md)).
 
-Ambas passam pelo mesmo pipeline de ofuscação e são publicadas em `docs/`.
+`/p/` e `/legacy/p/` têm as mesmas features; a diferença é a implementação.
 
 ## Usando o visualizador de PDF (montando a URL)
 
-O visualizador é uma página estática que recebe **toda a configuração pela query
-string**. A URL pública é:
+> A forma recomendada é usar o **Gerador de Link** em `…/pages/` — ele produz
+> exatamente as URLs abaixo. As seções a seguir explicam o formato manual.
+
+O visualizador recebe **toda a configuração pela query string**. A URL pública é:
 
 ```
 https://xid4.github.io/pages/p/
@@ -24,27 +38,24 @@ https://xid4.github.io/pages/p/
 
 ### 1. Forma mais simples — só a URL do PDF
 
-Basta passar a URL do PDF no parâmetro `u`:
-
 ```
 https://xid4.github.io/pages/p/?u=https://exemplo.com/doc.pdf
 ```
 
-Isso abre o PDF no **modo restrito** (sem download, impressão, menu de contexto
-nem atalhos — os padrões de segurança). Busca, links e tela cheia vêm ligados.
+Abre o PDF no **modo restrito** (sem download, impressão, menu de contexto nem
+atalhos — os padrões de segurança). Busca, links e tela cheia vêm ligados.
 
 ### 2. Ajustando opções — parâmetro `p` (JSON)
 
-Para configurar o visualizador (permitir download, tema, página inicial, marca
-d'água…), use o parâmetro **`p`**, que é um objeto **JSON** com a URL do PDF na
-chave `u` mais as opções desejadas:
+Para configurar (permitir download, tema, página inicial, marca d'água…), use o
+parâmetro **`p`**: um objeto **JSON** com a URL do PDF na chave `u` mais as opções:
 
 ```
 https://xid4.github.io/pages/p/?p={"u":"https://exemplo.com/doc.pdf","download":true,"theme":"light","page":3}
 ```
 
-> Ao usar `p`, lembre de fazer *URL-encode* do JSON (os navegadores fazem isso
-> automaticamente ao colar; em código use `encodeURIComponent` / `urlencode`).
+> Ao usar `p`, faça *URL-encode* do JSON (os navegadores fazem isso ao colar; em
+> código use `encodeURIComponent` / `urlencode`).
 
 Principais opções (todas opcionais; ver a **lista completa** em
 [`pdfjs/parameters.md`](pdfjs/parameters.md)):
@@ -66,104 +77,117 @@ Principais opções (todas opcionais; ver a **lista completa** em
 ### 3. URL ofuscada (opcional)
 
 O valor de `p` também pode ser passado **ofuscado** (JSON invertido e/ou em
-Base64), de modo que a configuração não fique legível na barra de endereços. O
-visualizador detecta o formato automaticamente. O padrão recomendado é
-`Base64_invertido_JSON`:
-
-```
-https://xid4.github.io/pages/p/?p=fWV1cnQ6ImRhb2xud29kIiwi...JzcHR0aCI6InUiew
-```
-
-Para **gerar** esse parâmetro (inclusive por código Python), veja
+Base64), para a configuração não ficar legível na barra de endereços. O
+visualizador detecta o formato automaticamente. O Gerador de Link oferece a opção
+**Base64** direto. Para gerar por código (Python), veja
 [`ofuscation_params.md`](ofuscation_params.md).
 
-## Fonte moderna (`src/p/`)
+## Estrutura das fontes
 
-É um port TypeScript **fiel** de `legacy/p/index.html` (mesmas features: config via parâmetro `p`, tema, camada de texto, busca, links, download, fullscreen, watermark, rotação, senha, permissões):
+### Gerador de Link (`src/`)
 
-- `src/p/main.ts` — bootstrap: wiring do DOM, `applyConfig`, eventos, bloqueios e inicialização.
+- `src/index.html` — template com os marcadores `/* __STYLES__ */` e `/* __BUNDLE__ */`.
+- `src/main.ts` — lógica do gerador (esquema de todos os parâmetros, montagem do
+  link, pré-visualização em iframe) em **TypeScript**.
+- `src/styles.css` — estilos.
+
+### Visualizador moderno (`src/p/`)
+
+Port TypeScript **fiel** de `legacy/p/index.html` (mesmas features: config via `p`,
+tema, camada de texto, busca, links, download, fullscreen, watermark, rotação,
+senha, permissões):
+
+- `src/p/main.ts` — bootstrap: wiring do DOM, `applyConfig`, eventos, bloqueios.
 - `src/p/viewer.ts` — motor de renderização (`PdfViewer`): páginas, navegação, zoom, fit, camadas.
-- `src/p/config.ts` — parâmetro `p` (JSON direto/invertido/Base64), `DEFAULTS`, `buildConfig` e o tipo `Config`.
+- `src/p/config.ts` — parâmetro `p` (JSON direto/invertido/Base64), `DEFAULTS`, `buildConfig`, tipo `Config`.
 - `src/p/pdf-source.ts` — resolução da URL do PDF (direta / invertida / Base64), funções puras.
-- `src/p/render-layers.ts` — camada de texto, links (anotações + URLs no texto) e marca d'água.
-- `src/p/search.ts` — `SearchController` (busca, destaque e navegação de ocorrências).
-- `src/p/decode.ts` — utilidades de desofuscação (reverse / Base64) compartilhadas.
-- `src/p/pdfjs.ts` + `pdfjs-cdn.d.ts` — fachada tipada do pdf.js carregado da CDN (mantido externo no bundle).
-- `src/p/index.html` — template com os marcadores `/* __STYLES__ */` e `/* __BUNDLE__ */`.
-- `src/p/styles.css` — estilos.
+- `src/p/render-layers.ts` — camada de texto, links e marca d'água.
+- `src/p/search.ts` — `SearchController` (busca, destaque e navegação).
+- `src/p/decode.ts` — utilidades de desofuscação (reverse / Base64).
+- `src/p/pdfjs.ts` + `pdfjs-cdn.d.ts` — fachada tipada do pdf.js carregado da CDN (externo ao bundle).
+- `src/p/index.html` — template; `src/p/styles.css` — estilos.
 
-O `scripts/build-p.js` usa **esbuild** para empacotar `src/p/main.ts` (formato ESM, pdf.js externo), minifica o CSS e inlina ambos no template, gerando `p/index.html`. A pasta `src/` é ignorada pelo ofuscador.
+### Visualizador legado (`legacy/`)
 
-> **Nunca edite `p/index.html` à mão** — ele é gerado a partir de `src/p/`. Edite os fontes TypeScript e rode o build.
+- `legacy/p/index.html` — HTML **legível** (JS/CSS inline). O build ofusca este
+  arquivo e grava o resultado em `dist/legacy/p/index.html`.
 
 ## Pré-requisitos
 
 - Node.js 18+ e npm
 
-## Instalação
-
-```bash
-npm install
-```
-
 ## Build
 
 ```bash
+npm install     # 1ª vez
+npm run build   # gera tudo em dist/
+```
+
+O `npm run build` executa, em ordem:
+
+1. `scripts/build-gen.js` — empacota `src/main.ts` (esbuild, ESM), minifica
+   `src/styles.css` e inlina ambos em `src/index.html` → **`dist/index.html`**.
+2. `scripts/build-p.js` — mesmo processo para `src/p/` (pdf.js externo) →
+   **`dist/p/index.html`**.
+3. `scripts/legacy-obfuscate-html.js` — percorre `legacy/`, ofusca o JS de cada
+   `<script>` inline com [`javascript-obfuscator`](https://github.com/javascript-obfuscator/javascript-obfuscator)
+   (control-flow flattening, dead code injection, string array RC4, identificadores
+   hex, self-defending), minifica CSS (`clean-css`) e HTML (`html-minifier-terser`),
+   e grava em **`dist/legacy/`** preservando a estrutura de pastas.
+
+Etapas isoladas:
+
+```bash
+npm run build:gen      # src/ -> dist/index.html
+npm run build:p        # src/p/ -> dist/p/index.html
+npm run build:legacy   # legacy/ -> dist/legacy/ (ofuscado)
+npm run typecheck      # checagem de tipos (tsc --noEmit)
+```
+
+## Rodando localmente
+
+O projeto é 100% estático. Sirva a pasta `dist/` por HTTP (abrir `.html` via
+`file://` quebra o pdf.js):
+
+```bash
 npm run build
+python3 -m http.server 8000 --directory dist
+#   -> Gerador de Link:        http://localhost:8000/
+#   -> visualizador moderno:   http://localhost:8000/p/
+#   -> visualizador legado:    http://localhost:8000/legacy/p/
 ```
 
-Isso executa, em ordem, `scripts/build-p.js` (compila `src/p/` → `p/index.html`) e depois `scripts/legacy-obfuscate-html.js`, que:
-
-1. Percorre o repositório procurando todos os arquivos `.html` (ignorando `node_modules`, `.git`, `docs`, `build`, `src`, `scripts`, `.idea`);
-2. Ofusca o JavaScript de cada `<script>` inline com [`javascript-obfuscator`](https://github.com/javascript-obfuscator/javascript-obfuscator) (control-flow flattening, dead code injection, string array com criptografia RC4, nomes de identificadores em hexadecimal, self-defending). Scripts externos (`<script src="...">`) são mantidos como estão;
-3. Minifica o CSS de cada `<style>` inline com `clean-css`;
-4. Minifica o HTML resultante (remove comentários e espaços em branco) com `html-minifier-terser`;
-5. Grava o resultado em `docs/`, preservando a mesma estrutura de pastas do arquivo original (ex.: `p/index.html` → `docs/p/index.html`).
-
-Também é possível rodar cada etapa isoladamente:
-
-```bash
-npm run build:p        # compila src/p/ -> p/index.html (esbuild)
-npm run build:legacy   # ofusca todos os .html -> docs/
-npm run typecheck      # checagem de tipos do TypeScript (tsc --noEmit)
-```
-
-## Rodando o projeto localmente
-
-O projeto é 100% estático — não há servidor de aplicação. Para testar no
-navegador, sirva a pasta gerada por um servidor HTTP simples (abrir o `.html`
-direto por `file://` costuma quebrar o carregamento do pdf.js e as URLs).
-
-```bash
-npm install       # 1ª vez
-npm run build     # gera p/index.html e docs/
-
-# sirva a partir da raiz do repositório (usa a versão de trabalho, não ofuscada):
-python3 -m http.server 8000
-#   -> visualizador moderno:  http://localhost:8000/p/
-#   -> visualizador legado:   http://localhost:8000/legacy/p/
-
-# para testar exatamente o que vai ao ar (versão ofuscada em docs/):
-python3 -m http.server 8000 --directory docs
-#   -> http://localhost:8000/p/
-```
-
-Depois é só montar a URL de teste, por exemplo:
+Exemplo de URL de teste:
 
 ```
 http://localhost:8000/p/?u=https://exemplo.com/doc.pdf
 ```
 
-> Qualquer servidor estático serve (`npx serve`, `php -S`, extensão *Live
-> Server* do VS Code etc.). O importante é acessar via `http://`, não `file://`.
+> Qualquer servidor estático serve (`npx serve`, `php -S`, *Live Server* do VS
+> Code etc.). O importante é acessar via `http://`, não `file://`.
+
+## Deploy
+
+Automático via GitHub Actions ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)):
+a cada push na `main` (ou disparo manual em *Actions*), o CI faz checkout,
+`npm ci`, `npm run build` e publica a pasta `dist/` no GitHub Pages. Você não
+precisa buildar nem versionar `dist/` para publicar — basta commitar as fontes.
 
 ## Fluxo de trabalho
 
-1. Edite os arquivos-fonte: para o visualizador moderno, os módulos em `src/p/`; para as demais páginas, o HTML na raiz (`index.html`, `legacy/p/index.html`, `v/index.html`, etc.). **Nunca edite direto dentro de `docs/`** (gerado pelo ofuscador) **nem `p/index.html`** (gerado a partir de `src/p/`).
-2. Rode `npm run build`.
-3. Confira o resultado em `docs/`.
-4. Faça commit das mudanças nos arquivos-fonte **e** no conteúdo gerado em `docs/` (é o que o GitHub Pages publica).
+1. Edite as **fontes**:
+   - Gerador de Link → `src/index.html`, `src/main.ts`, `src/styles.css`
+   - visualizador moderno → módulos em `src/p/`
+   - visualizador legado → `legacy/p/index.html`
+2. Rode `npm run build` e confira o resultado servindo `dist/`.
+3. Commit das **fontes** e push na `main` — o CI reconstrói e publica.
+
+> **Nunca edite `dist/` à mão** — é gerado pelo build.
 
 ## Ajustando o nível de ofuscação
 
-As opções passadas ao `javascript-obfuscator` ficam em `OBFUSCATOR_OPTIONS`, no topo de `scripts/legacy-obfuscate-html.js`. Para uma ofuscação ainda mais agressiva (à custa de possíveis efeitos colaterais, como travar o DevTools), é possível habilitar `debugProtection` e `disableConsoleOutput` — atualmente desativados para não quebrar a depuração/console do navegador.
+As opções passadas ao `javascript-obfuscator` ficam em `OBFUSCATOR_OPTIONS`, no
+topo de `scripts/legacy-obfuscate-html.js`. Para ofuscação mais agressiva (à custa
+de efeitos colaterais, como travar o DevTools) é possível habilitar
+`debugProtection` e `disableConsoleOutput` — desativados por padrão para não
+quebrar a depuração no navegador.
