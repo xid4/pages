@@ -80,3 +80,59 @@ test("isEmbedAllowed: referrer malformado bloqueia", () => {
     false,
   );
 });
+
+test("normalizeOrigins: ignora entradas curinga", () => {
+  assert.deepEqual(normalizeOrigins(["*.hotmart.com"]), []);
+});
+
+test("isEmbedAllowed: curinga libera subdomínio", () => {
+  assert.equal(
+    isEmbedAllowed(
+      { origins: ["*.hotmart.com"], directaccess: false },
+      "https://self",
+      "https://app.hotmart.com/checkout",
+    ),
+    true,
+  );
+});
+
+test("isEmbedAllowed: curinga libera o domínio base", () => {
+  assert.equal(
+    isEmbedAllowed(
+      { origins: ["*.hotmart.com"], directaccess: false },
+      "https://self",
+      "https://hotmart.com/",
+    ),
+    true,
+  );
+});
+
+test("isEmbedAllowed: curinga vale em qualquer esquema", () => {
+  assert.equal(
+    isEmbedAllowed(
+      { origins: ["*.hotmart.com"], directaccess: false },
+      "https://self",
+      "http://pay.hotmart.com/",
+    ),
+    true,
+  );
+});
+
+test("isEmbedAllowed: curinga não casa domínio parecido", () => {
+  assert.equal(
+    isEmbedAllowed(
+      { origins: ["*.hotmart.com"], directaccess: true },
+      "https://self",
+      "https://evilhotmart.com/",
+    ),
+    false,
+  );
+  assert.equal(
+    isEmbedAllowed(
+      { origins: ["*.hotmart.com"], directaccess: true },
+      "https://self",
+      "https://hotmart.com.evil.com/",
+    ),
+    false,
+  );
+});

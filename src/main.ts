@@ -98,8 +98,8 @@ const GROUPS: Group[] = [
   ]},
   { title: "Segurança", grid: true, fields: [
     { key: "origins", type: "text", label: "Domínios permitidos", full: true,
-      placeholder: "meusite.com, www.meusite.com",
-      tip: "Origens que podem embutir o visualizador em iframe (separe por vírgula). Vazio = qualquer origem. A própria origem do link é sempre permitida." },
+      placeholder: "meusite.com, *.hotmart.com",
+      tip: "Origens que podem embutir o visualizador em iframe (separe por vírgula). Vazio = qualquer origem. Use *.dominio.com para liberar o domínio e todos os subdomínios. A própria origem do link é sempre permitida." },
     { key: "directaccess", toggle: true, full: true, label: "Permitir acesso direto",
       tip: "Com domínios cadastrados, permite abrir o link direto (nova aba, sem referrer). Desligado, só carrega embutido em um domínio permitido." },
   ]},
@@ -316,12 +316,26 @@ const ENCODERS: Record<Encoding, (json: string) => string> = {
   b64rev: (json) => b64url(rev(json)), //                 "Base64 + invertido + JSON"  (= base64(json[::-1]))
 };
 
-function buildLink(): string {
+// Atributos do iframe de incorporação. Mantidos aqui para o embed gerado ficar
+// consistente com o que se recomenda colar no site que embute o visualizador.
+const EMBED_STYLE =
+  "width:100%;min-height:1200px;height:1200px;border:0;box-shadow:0 .125rem .25rem rgba(0,0,0,.075)";
+const EMBED_ALLOW =
+  "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen";
+
+interface Outputs {
+  link: string; // URL para compartilhar
+  json: string; // payload legível (o que é codificado em `p`)
+  embed: string; // snippet <iframe> pronto para colar
+}
+
+function buildOutputs(): Outputs {
+  const empty: Outputs = { link: "", json: "", embed: "" };
   const cfg = collect();
   const base = byId<HTMLInputElement>("f___base").value.trim() || VIEWER_BASE;
   const enc = byId<HTMLSelectElement>("f___enc").value as Encoding;
   const u = String(cfg.u ?? "").trim();
-  if (!u) return "";
+  if (!u) return empty;
 
   // Monta o payload só com o que difere do padrão (u sempre incluído). O link
   // usa sempre o parâmetro `p` no formato escolhido — assim o "Formato do
@@ -334,8 +348,12 @@ function buildLink(): string {
   // `directaccess` só faz sentido com domínios cadastrados; sem `origins` o
   // viewer libera tudo, então não incluímos o flag para não gerar link enganoso.
   if (!("origins" in payload)) delete payload.directaccess;
-  const json = JSON.stringify(payload);
-  return base + "?p=" + encodeURIComponent(ENCODERS[enc](json));
+
+  const link = base + "?p=" + encodeURIComponent(ENCODERS[enc](JSON.stringify(payload)));
+  const embed =
+    `<iframe src="${link}" style="${EMBED_STYLE}"` +
+    ` loading="lazy" frameborder="0" allow="${EMBED_ALLOW}" allowfullscreen></iframe>`;
+  return { link, json: JSON.stringify(payload, null, 2), embed };
 }
 
 // --------------------------------------------------------------------------
@@ -343,6 +361,8 @@ function buildLink(): string {
 // --------------------------------------------------------------------------
 
 const linkInput = byId<HTMLInputElement>("link");
+const jsonBox = byId<HTMLTextAreaElement>("json");
+const embedBox = byId<HTMLTextAreaElement>("embed");
 const frame = byId<HTMLIFrameElement>("frame");
 const placeholder = byId<HTMLElement>("placeholder");
 const openBtn = byId<HTMLButtonElement>("open");
@@ -350,8 +370,10 @@ let frameTimer = 0;
 let lastFrameSrc = "";
 
 function refresh(): void {
-  const link = buildLink();
+  const { link, json, embed } = buildOutputs();
   linkInput.value = link;
+  jsonBox.value = json;
+  embedBox.value = embed;
   openBtn.disabled = !link;
 
   // iframe com debounce para não recarregar a cada tecla
@@ -391,28 +413,43 @@ function keepScroll(): void {
 controls.addEventListener("input", refresh);
 controls.addEventListener("change", refresh);
 
-// copiar
-const copyBtn = byId<HTMLButtonElement>("copy");
-const copied = byId<HTMLElement>("copied");
-copyBtn.addEventListener("click", () => {
-  const value = linkInput.value;
-  if (!value) return;
-  const ok = (): void => {
-    copied.classList.add("show");
-    setTimeout(() => copied.classList.remove("show"), 1600);
-  };
-  if (navigator.clipboard?.writeText) {
-    navigator.clipboard.writeText(value).then(ok, () => {
-      linkInput.select();
-      document.execCommand("copy");
+// copiar (link, embed e JSON compartilham a mesma lógica)
+function fallbackCopy(value: string): void {
+  const ta = el("textarea");
+  ta.value = value;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand("copy");
+  document.body.removeChild(ta);
+}
+
+function attachCopy(btnId: string, feedbackId: string, getValue: () => string): void {
+  const btn = byId<HTMLButtonElement>(btnId);
+  const feedback = byId<HTMLElement>(feedbackId);
+  btn.addEventListener("click", () => {
+    const value = getValue();
+    if (!value) return;
+    const ok = (): void => {
+      feedback.classList.add("show");
+      setTimeout(() => feedback.classList.remove("show"), 1600);
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(value).then(ok, () => {
+        fallbackCopy(value);
+        ok();
+      });
+    } else {
+      fallbackCopy(value);
       ok();
-    });
-  } else {
-    linkInput.select();
-    document.execCommand("copy");
-    ok();
-  }
-});
+    }
+  });
+}
+
+attachCopy("copy", "copied", () => linkInput.value);
+attachCopy("copyEmbed", "embedCopied", () => embedBox.value);
+attachCopy("copyJson", "jsonCopied", () => jsonBox.value);
 
 openBtn.addEventListener("click", () => {
   const value = linkInput.value;
