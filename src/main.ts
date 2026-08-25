@@ -331,6 +331,9 @@ function buildLink(): string {
     if (k === "u") continue;
     if (!eq(cfg[k], DEFAULTS[k])) payload[k] = cfg[k];
   }
+  // `directaccess` só faz sentido com domínios cadastrados; sem `origins` o
+  // viewer libera tudo, então não incluímos o flag para não gerar link enganoso.
+  if (!("origins" in payload)) delete payload.directaccess;
   const json = JSON.stringify(payload);
   return base + "?p=" + encodeURIComponent(ENCODERS[enc](json));
 }
