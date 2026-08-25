@@ -33,6 +33,9 @@ export interface Config {
   theme: Theme;
   watermark: string; // texto de marca d'água
   title: string; // sobrescreve o <title>
+  // Segurança de embed.
+  origins: string[]; // origens-pai autorizadas a embutir o viewer; [] = libera tudo
+  directaccess: boolean; // permite abrir direto (sem referrer) quando origins != []
 }
 
 type RawConfig = Record<string, unknown>;
@@ -64,6 +67,8 @@ const DEFAULTS = {
   theme: "dark",
   watermark: "",
   title: "",
+  origins: [] as string[],
+  directaccess: true,
 };
 
 function tryParseObject(candidate: string | null): RawConfig | null {
@@ -123,6 +128,19 @@ function toNumber(value: unknown, fallback: number): number {
   return Number.isFinite(number) ? number : fallback;
 }
 
+function toStringArray(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof value === "string") {
+    return value
+      .split(/[\n,]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
 export function buildConfig(params: URLSearchParams): Config {
   const raw = (params.get("p") ?? "").trim();
   const parsed = resolveConfig(raw);
@@ -161,5 +179,7 @@ export function buildConfig(params: URLSearchParams): Config {
     theme: merged.theme === "light" ? "light" : "dark",
     watermark: typeof merged.watermark === "string" ? merged.watermark : "",
     title: typeof merged.title === "string" ? merged.title : "",
+    origins: toStringArray(merged.origins),
+    directaccess: toBool(merged.directaccess, true),
   };
 }
