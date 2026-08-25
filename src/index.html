@@ -32,6 +32,28 @@
           <iframe id="frame" title="Pré-visualização do PDF" allow="fullscreen" allowfullscreen></iframe>
           <div id="placeholder" class="placeholder">A pré-visualização aparece aqui assim que você informar a URL do PDF.</div>
         </div>
+
+        <div class="code-block">
+          <div class="code-head">
+            <p class="plabel">Código de incorporação (embed)</p>
+            <div class="code-actions">
+              <span id="embedCopied" class="copied">Copiado!</span>
+              <button id="copyEmbed" class="btn small" type="button">Copiar embed</button>
+            </div>
+          </div>
+          <textarea id="embed" class="code" rows="4" readonly spellcheck="false" aria-label="Código de incorporação do iframe" placeholder="Informe a URL do PDF para gerar o embed…"></textarea>
+        </div>
+
+        <div class="code-block">
+          <div class="code-head">
+            <p class="plabel">Parâmetros (JSON)</p>
+            <div class="code-actions">
+              <span id="jsonCopied" class="copied">Copiado!</span>
+              <button id="copyJson" class="btn small" type="button">Copiar JSON</button>
+            </div>
+          </div>
+          <textarea id="json" class="code" rows="6" readonly spellcheck="false" aria-label="Parâmetros da configuração em JSON" placeholder="Informe a URL do PDF para gerar os parâmetros…"></textarea>
+        </div>
       </aside>
     </div>
   </div>

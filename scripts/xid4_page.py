@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from typing import Optional, Union
 from urllib.parse import urlencode
 
@@ -58,6 +59,25 @@ class Xid4Page:
     def _b64_decode(text: str) -> str:
         padded = text + "=" * (-len(text) % 4)
         return base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+
+    @staticmethod
+    def _normalize_origins(
+        origins: Optional[Union[str, list, tuple]],
+    ) -> Optional[list]:
+        """Normaliza `origins` numa lista de domínios (ou ``None`` se vazia).
+
+        Aceita uma string separada por vírgula/quebra de linha ou uma
+        lista/tupla. Devolve ``None`` quando não há nenhuma origem — assim a
+        chave é omitida do JSON e o visualizador libera qualquer origem.
+        """
+        if origins is None:
+            return None
+        if isinstance(origins, str):
+            items = [part.strip() for part in re.split(r"[\n,]+", origins)]
+        else:
+            items = [str(part).strip() for part in origins]
+        items = [item for item in items if item]
+        return items or None
 
     # ------------------------------------------------------------------
     # Estratégias de ofuscação. Cada `encode` recebe o JSON (str) e devolve
@@ -122,6 +142,9 @@ class Xid4Page:
         theme: Optional[str] = None,
         watermark: Optional[str] = None,
         title: Optional[str] = None,
+        # -- Segurança de embed --
+        origins: Optional[Union[str, list, tuple]] = None,
+        directaccess: Optional[bool] = None,
         # -- Ofuscação --
         ofuscation_param: str = "Base64_invertido_JSON",
     ) -> str:
@@ -133,6 +156,14 @@ class Xid4Page:
 
         `print_` mapeia para a chave ``print`` no JSON (evita a palavra
         reservada do Python).
+
+        `origins` restringe quais origens-pai podem embutir o visualizador em
+        iframe (checagem via ``document.referrer``). Aceita uma lista/tupla de
+        domínios ou uma string separada por vírgula/quebra de linha; lista vazia
+        (ou ``None``) libera qualquer origem. A própria origem do link é sempre
+        permitida. `directaccess` controla se o link ainda abre em acesso direto
+        (nova aba, sem referrer) quando há domínios cadastrados — padrão do
+        visualizador é ``True``.
         """
         if not pdf_url or not str(pdf_url).strip():
             raise ValueError("pdf_url é obrigatório.")
@@ -171,6 +202,8 @@ class Xid4Page:
             "theme": theme,
             "watermark": watermark,
             "title": title,
+            "origins": self._normalize_origins(origins),
+            "directaccess": directaccess,
         }
         config.update({k: v for k, v in options.items() if v is not None})
 
@@ -223,6 +256,15 @@ if __name__ == "__main__":
     )
     print("Padrão (Base64_invertido_JSON):")
     print(exemplo)
+
+    print("\nCom domínios permitidos (embed restrito):")
+    print(
+        page.build_url_pdf(
+            pdf_url,
+            origins=["meusite.com", "www.meusite.com"],
+            directaccess=False,
+        )
+    )
 
     print("\nMesma config em todas as estratégias de ofuscação:")
     cfg = {"u": pdf_url, "download": False, "select": True}
