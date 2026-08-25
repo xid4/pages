@@ -2,7 +2,7 @@
 // Monta o link para o visualizador (/p/) a partir de um formulário e mostra a
 // pré-visualização num iframe. Todos os parâmetros do viewer estão mapeados aqui.
 
-type ConfigValue = string | number | boolean | null;
+type ConfigValue = string | number | boolean | null | string[];
 
 // Formatos aceitos pelo visualizador (ver resolveConfig em src/p/config.ts).
 // A chave descreve a transformação de codificação; o rótulo, o formato de decodificação.
@@ -19,6 +19,7 @@ interface Field {
   min?: number;
   step?: number;
   options?: [string, string][];
+  toggle?: boolean; // renderiza como switch mesmo fora de um grupo `toggles`
 }
 
 interface Group {
@@ -39,6 +40,7 @@ const DEFAULTS: Record<string, ConfigValue> = {
   toolbar: true, nav: true, zoomctrl: true, search: true, fullscreen: true,
   download: false, print: false, select: false, contextmenu: false, hotkeys: false, links: true,
   autofetch: true, stream: true, credentials: false,
+  origins: [] as string[], directaccess: true,
 };
 
 // Valor inicial do campo de URL do PDF (só o valor inicial; o padrão do viewer segue vazio)
@@ -94,6 +96,13 @@ const GROUPS: Group[] = [
     { key: "stream", label: "Streaming", tip: "Renderiza conforme o arquivo é baixado." },
     { key: "credentials", label: "Enviar credenciais", tip: "Envia cookies/credenciais na requisição do PDF (CORS withCredentials)." },
   ]},
+  { title: "Segurança", grid: true, fields: [
+    { key: "origins", type: "text", label: "Domínios permitidos", full: true,
+      placeholder: "meusite.com, www.meusite.com",
+      tip: "Origens que podem embutir o visualizador em iframe (separe por vírgula). Vazio = qualquer origem. A própria origem do link é sempre permitida." },
+    { key: "directaccess", toggle: true, full: true, label: "Permitir acesso direto",
+      tip: "Com domínios cadastrados, permite abrir o link direto (nova aba, sem referrer). Desligado, só carrega embutido em um domínio permitido." },
+  ]},
   { title: "Avançado", grid: true, fields: [
     { key: "__base", type: "text", label: "URL base do visualizador", gen: true,
       tip: "Endereço onde o visualizador (/p/) está publicado. Usado para montar o link." },
@@ -131,7 +140,7 @@ function byId<T extends HTMLElement>(id: string): T {
 }
 
 function isToggle(group: Group, field: Field): boolean {
-  return field.type === undefined && !!group.toggles;
+  return field.type === undefined && (!!group.toggles || !!field.toggle);
 }
 
 // cria o ícone [?] com balão de ajuda
@@ -162,6 +171,7 @@ for (const group of GROUPS) {
     if (isToggle(group, field)) {
       // toggle compacto: switch + rótulo + [?]
       const row = el("div", "toggle");
+      if (field.full) row.style.gridColumn = "1/-1";
       const sw = el("label", "switch");
       const input = el("input");
       input.type = "checkbox";
@@ -264,6 +274,11 @@ function collect(): Record<string, ConfigValue> {
         if (field.key === "page") cfg[field.key] = Math.max(1, Math.floor(Number(cfg[field.key]) || 1));
       } else if (field.type === "select") {
         cfg[field.key] = field.key === "rotate" ? parseInt(node.value, 10) : node.value;
+      } else if (field.key === "origins") {
+        cfg[field.key] = node.value
+          .split(/[\n,]+/)
+          .map((item) => item.trim())
+          .filter(Boolean);
       } else {
         cfg[field.key] = node.value; // text/url/password
       }
@@ -275,6 +290,9 @@ function collect(): Record<string, ConfigValue> {
 function eq(a: ConfigValue, b: ConfigValue): boolean {
   if (a === b) return true;
   if (a == null && b == null) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((value, index) => value === b[index]);
+  }
   return false;
 }
 
