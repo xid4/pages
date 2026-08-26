@@ -7,6 +7,7 @@
     "build:p": "node scripts/build-p.js",
     "build:legacy": "node scripts/legacy-obfuscate-html.js",
     "typecheck": "tsc --noEmit",
+    "test": "node scripts/run-tests.mjs",
     "build": "node scripts/build-gen.js && node scripts/build-p.js && node scripts/legacy-obfuscate-html.js"
   },
   "devDependencies": {

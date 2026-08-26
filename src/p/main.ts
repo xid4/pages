@@ -2,6 +2,7 @@ import { buildConfig } from "./config";
 import { resolvePdfSource } from "./pdf-source";
 import { PdfViewer, type ViewerState } from "./viewer";
 import { SearchController } from "./search";
+import { isEmbedAllowed } from "./origin-guard";
 
 // v1.0.1 — log de inicialização desativado (paridade com a versão legacy).
 
@@ -183,6 +184,10 @@ if (!config.print) {
 
 async function start(): Promise<void> {
   applyConfig();
+  if (!isEmbedAllowed(config, location.origin, document.referrer)) {
+    showStatus("Conteúdo indisponível", "Origem não autorizada.");
+    return;
+  }
   viewer.syncState();
 
   let pdfUrl = config.u;

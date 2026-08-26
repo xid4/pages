@@ -12,3 +12,4 @@ scripts/__pycache__/
 
 uv.lock
 
+.test-tmp/
